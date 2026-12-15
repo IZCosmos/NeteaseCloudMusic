@@ -2,7 +2,6 @@
 const encrypt = require('./crypto')
 const CryptoJS = require('crypto-js')
 const { default: axios } = require('axios')
-const { PacProxyAgent } = require('pac-proxy-agent')
 const http = require('http')
 const https = require('https')
 const tunnel = require('tunnel')
@@ -155,7 +154,16 @@ const generateRequestId = () => {
     .padStart(4, '0')}`
 }
 
-const createRequest = (uri, data, options) => {
+const createRequest = async (uri, data, options) => {
+  let pacAgent
+  if (options.proxy && options.proxy.includes('pac')) {
+    // v9 仅提供 ESM。pkg 的 Node 18 快照无法动态导入，打包时单独使用 CJS 版。
+    const { PacProxyAgent } = process.pkg
+      ? require('pac-proxy-agent-cjs')
+      : await import('pac-proxy-agent')
+    pacAgent = new PacProxyAgent(options.proxy)
+  }
+
   return new Promise((resolve, reject) => {
     // 变量声明和初始化
     const headers = options.headers ? { ...options.headers } : {}
@@ -279,10 +287,9 @@ const createRequest = (uri, data, options) => {
 
     // 代理处理
     if (options.proxy) {
-      if (options.proxy.indexOf('pac') > -1) {
-        const agent = new PacProxyAgent(options.proxy)
-        settings.httpAgent = agent
-        settings.httpsAgent = agent
+      if (pacAgent) {
+        settings.httpAgent = pacAgent
+        settings.httpsAgent = pacAgent
       } else {
         try {
           const purl = new URL(options.proxy)
